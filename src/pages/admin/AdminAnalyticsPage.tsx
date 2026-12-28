@@ -302,7 +302,7 @@ export const AdminAnalyticsPage: React.FC = () => {
               </>
             )}
             {testEventStatus === 'timeout' && (
-              <>Aucune confirmation de la balise Google après 8 secondes. L’événement n’a pas pu être confirmé ; vérifiez le réseau, les bloqueurs et la configuration de la balise.</>
+              <>Aucune confirmation de la balise Google après 30 secondes. L’événement n’a pas pu être confirmé ; vérifiez le réseau, les bloqueurs et la configuration de la balise.</>
             )}
             {testEventStatus === 'unavailable' && (
               <>La balise Google Analytics n’est pas disponible sur cette page ; l’événement n’a pas été envoyé.</>

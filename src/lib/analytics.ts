@@ -98,7 +98,7 @@ export const trackEvent = (
       window.clearTimeout(timeout);
       resolve(result);
     };
-    const timeout = window.setTimeout(() => finish({ status: 'timeout' }), 8000);
+    const timeout = window.setTimeout(() => finish({ status: 'timeout' }), 30000);
 
     try {
       window.gtag('event', eventName, {
