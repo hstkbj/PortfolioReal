@@ -11,8 +11,29 @@ const defaultMeasurementId = 'G-7P4R85DG4C';
 export const measurementId = (env.VITE_GA_MEASUREMENT_ID || defaultMeasurementId) as string;
 export const isAnalyticsConfigured = Boolean(measurementId && measurementId !== 'G-XXXXXXXXXX');
 
+export type AnalyticsScriptStatus = 'not_started' | 'not_configured' | 'loading' | 'loaded' | 'failed';
+
+let analyticsScriptStatus: AnalyticsScriptStatus = 'not_started';
+
+export const getAnalyticsScriptStatus = () => analyticsScriptStatus;
+
+const setAnalyticsScriptStatus = (status: AnalyticsScriptStatus) => {
+  analyticsScriptStatus = status;
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('google-analytics-script-status', { detail: status }));
+  }
+};
+
 export const initAnalytics = () => {
-  if (typeof window === 'undefined' || !measurementId || document.querySelector('[data-google-analytics]')) {
+  if (typeof window === 'undefined') return;
+  if (!isAnalyticsConfigured) {
+    setAnalyticsScriptStatus('not_configured');
+    return;
+  }
+
+  const existingScript = document.querySelector<HTMLScriptElement>('[data-google-analytics]');
+  if (existingScript) {
+    setAnalyticsScriptStatus(existingScript.dataset.loaded === 'true' ? 'loaded' : 'loading');
     return;
   }
 
@@ -20,6 +41,12 @@ export const initAnalytics = () => {
   script.async = true;
   script.src = `https://www.googletagmanager.com/gtag/js?id=${measurementId}`;
   script.dataset.googleAnalytics = 'true';
+  script.onload = () => {
+    script.dataset.loaded = 'true';
+    setAnalyticsScriptStatus('loaded');
+  };
+  script.onerror = () => setAnalyticsScriptStatus('failed');
+  setAnalyticsScriptStatus('loading');
   document.head.appendChild(script);
 
   window.dataLayer = window.dataLayer || [];
@@ -54,7 +81,12 @@ export const trackEvent = (
   eventName: string,
   parameters: Record<string, unknown> = {},
 ): Promise<AnalyticsEventResult> => {
-  if (typeof window === 'undefined' || !measurementId || !window.gtag) {
+  if (
+    typeof window === 'undefined' ||
+    !isAnalyticsConfigured ||
+    analyticsScriptStatus !== 'loaded' ||
+    !window.gtag
+  ) {
     return Promise.resolve({ status: 'unavailable' });
   }
 

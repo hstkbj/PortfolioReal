@@ -11,8 +11,13 @@ import {
   YAxis,
 } from 'recharts';
 import { Button } from '../../components/common/Button';
-import { isAnalyticsConfigured, measurementId, trackEvent } from '../../lib/analytics';
-import type { AnalyticsEventResult } from '../../lib/analytics';
+import {
+  getAnalyticsScriptStatus,
+  isAnalyticsConfigured,
+  measurementId,
+  trackEvent,
+} from '../../lib/analytics';
+import type { AnalyticsEventResult, AnalyticsScriptStatus } from '../../lib/analytics';
 import { supabase } from '../../lib/supabase';
 
 interface AnalyticsData {
@@ -32,6 +37,9 @@ const metricOptions: Array<{ key: MetricKey; label: string; color: string }> = [
 ];
 
 export const AdminAnalyticsPage: React.FC = () => {
+  const [analyticsScriptStatus, setAnalyticsScriptStatusState] = useState<AnalyticsScriptStatus>(
+    getAnalyticsScriptStatus,
+  );
   const [testEventStatus, setTestEventStatus] = useState<AnalyticsEventResult['status'] | 'sending' | null>(null);
   const [testEventError, setTestEventError] = useState<string | null>(null);
   const [data, setData] = useState<AnalyticsData | null>(null);
@@ -44,6 +52,17 @@ export const AdminAnalyticsPage: React.FC = () => {
     pageViews: true,
   });
   const analyticsUrl = 'https://analytics.google.com/';
+
+  useEffect(() => {
+    const handleScriptStatus = (event: Event) => {
+      if (event instanceof CustomEvent) {
+        setAnalyticsScriptStatusState(event.detail as AnalyticsScriptStatus);
+      }
+    };
+
+    window.addEventListener('google-analytics-script-status', handleScriptStatus);
+    return () => window.removeEventListener('google-analytics-script-status', handleScriptStatus);
+  }, []);
 
   useEffect(() => {
     const loadAnalytics = async () => {
@@ -104,19 +123,31 @@ export const AdminAnalyticsPage: React.FC = () => {
         <div className="p-5 rounded-xl border border-zinc-200 bg-white shadow-2xs">
           <div className="flex items-center justify-between">
             <span className="text-xs font-mono text-zinc-500">Configuration</span>
-            {isAnalyticsConfigured ? (
+            {analyticsScriptStatus === 'loaded' ? (
               <CheckCircle2 className="w-5 h-5 text-emerald-600" />
+            ) : analyticsScriptStatus === 'loading' || analyticsScriptStatus === 'not_started' ? (
+              <LoaderCircle className="w-5 h-5 animate-spin text-zinc-400" />
             ) : (
               <XCircle className="w-5 h-5 text-red-600" />
             )}
           </div>
           <p className="mt-4 text-lg font-bold text-zinc-950">
-            {isAnalyticsConfigured ? 'Activée' : 'Non configurée'}
+            {{
+              not_started: 'Initialisation…',
+              not_configured: 'Non configurée',
+              loading: 'Chargement du script…',
+              loaded: 'Script chargé',
+              failed: 'Échec de chargement',
+            }[analyticsScriptStatus]}
           </p>
           <p className="mt-1 text-xs text-zinc-500">
-            {isAnalyticsConfigured
-              ? 'Le script Google Analytics est chargé sur le site.'
-              : 'Ajoutez VITE_GA_MEASUREMENT_ID dans les variables Vercel.'}
+            {analyticsScriptStatus === 'loaded'
+              ? 'Le navigateur a chargé le script Google. Cela ne confirme pas à lui seul la réception des événements.'
+              : analyticsScriptStatus === 'failed'
+                ? 'Le navigateur n’a pas chargé le script Google. Vérifiez les bloqueurs et le panneau Réseau.'
+                : analyticsScriptStatus === 'not_configured' || !isAnalyticsConfigured
+                  ? 'Ajoutez un identifiant GA4 valide dans VITE_GA_MEASUREMENT_ID.'
+                  : 'En attente du résultat de chargement du script Google.'}
           </p>
         </div>
 
@@ -248,7 +279,7 @@ export const AdminAnalyticsPage: React.FC = () => {
             onClick={sendTestEvent}
             variant="outline"
             size="md"
-            disabled={!isAnalyticsConfigured || testEventStatus === 'sending'}
+            disabled={!isAnalyticsConfigured || analyticsScriptStatus !== 'loaded' || testEventStatus === 'sending'}
             leftIcon={
               testEventStatus === 'sending'
                 ? <LoaderCircle className="w-4 h-4 animate-spin" />
