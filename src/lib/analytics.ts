@@ -32,6 +32,7 @@ export const initAnalytics = () => {
   });
 };
 
+
 export const trackPageView = (path: string) => {
   if (typeof window === 'undefined' || !measurementId || !window.gtag) return;
 
@@ -43,11 +44,41 @@ export const trackPageView = (path: string) => {
   });
 };
 
-export const trackEvent = (eventName: string, parameters: Record<string, unknown> = {}) => {
-  if (typeof window === 'undefined' || !measurementId || !window.gtag) return false;
-  window.gtag('event', eventName, {
-    ...parameters,
-    send_to: measurementId,
+export type AnalyticsEventResult =
+  | { status: 'dispatched' }
+  | { status: 'timeout' }
+  | { status: 'unavailable' }
+  | { status: 'error'; message: string };
+
+export const trackEvent = (
+  eventName: string,
+  parameters: Record<string, unknown> = {},
+): Promise<AnalyticsEventResult> => {
+  if (typeof window === 'undefined' || !measurementId || !window.gtag) {
+    return Promise.resolve({ status: 'unavailable' });
+  }
+
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (result: AnalyticsEventResult) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timeout);
+      resolve(result);
+    };
+    const timeout = window.setTimeout(() => finish({ status: 'timeout' }), 8000);
+
+    try {
+      window.gtag('event', eventName, {
+        ...parameters,
+        send_to: measurementId,
+        event_callback: () => finish({ status: 'dispatched' }),
+      });
+    } catch (error) {
+      finish({
+        status: 'error',
+        message: error instanceof Error ? error.message : String(error),
+      });
+    }
   });
-  return true;
 };

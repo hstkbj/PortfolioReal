@@ -12,6 +12,7 @@ import {
 } from 'recharts';
 import { Button } from '../../components/common/Button';
 import { isAnalyticsConfigured, measurementId, trackEvent } from '../../lib/analytics';
+import type { AnalyticsEventResult } from '../../lib/analytics';
 import { supabase } from '../../lib/supabase';
 
 interface AnalyticsData {
@@ -31,7 +32,8 @@ const metricOptions: Array<{ key: MetricKey; label: string; color: string }> = [
 ];
 
 export const AdminAnalyticsPage: React.FC = () => {
-  const [testSent, setTestSent] = useState(false);
+  const [testEventStatus, setTestEventStatus] = useState<AnalyticsEventResult['status'] | 'sending' | null>(null);
+  const [testEventError, setTestEventError] = useState<string | null>(null);
   const [data, setData] = useState<AnalyticsData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -72,8 +74,12 @@ export const AdminAnalyticsPage: React.FC = () => {
     void loadAnalytics();
   }, [days]);
 
-  const sendTestEvent = () => {
-    setTestSent(trackEvent('admin_analytics_test', { source: 'admin_dashboard' }));
+  const sendTestEvent = async () => {
+    setTestEventStatus('sending');
+    setTestEventError(null);
+    const result = await trackEvent('admin_analytics_test', { source: 'admin_dashboard' });
+    setTestEventStatus(result.status);
+    if (result.status === 'error') setTestEventError(result.message);
   };
 
   const toggleMetric = (metric: MetricKey) => {
@@ -242,16 +248,37 @@ export const AdminAnalyticsPage: React.FC = () => {
             onClick={sendTestEvent}
             variant="outline"
             size="md"
-            disabled={!isAnalyticsConfigured}
-            leftIcon={<Send className="w-4 h-4" />}
+            disabled={!isAnalyticsConfigured || testEventStatus === 'sending'}
+            leftIcon={
+              testEventStatus === 'sending'
+                ? <LoaderCircle className="w-4 h-4 animate-spin" />
+                : <Send className="w-4 h-4" />
+            }
           >
-            Envoyer un événement test
+            {testEventStatus === 'sending' ? 'Vérification de l’envoi…' : 'Envoyer un événement test'}
           </Button>
         </div>
 
-        {testSent && (
-          <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs">
-            Événement envoyé. Vérifiez-le dans le rapport Temps réel de Google Analytics.
+        {testEventStatus && testEventStatus !== 'sending' && (
+          <div className={`p-3 rounded-lg border text-xs ${
+            testEventStatus === 'dispatched'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+              : 'bg-amber-50 border-amber-200 text-amber-900'
+          }`}>
+            {testEventStatus === 'dispatched' && (
+              <>
+                La balise Google a terminé le traitement de l’événement. Cela ne confirme pas sa réception par Google Analytics ; vérifiez `admin_analytics_test` dans le rapport Temps réel.
+              </>
+            )}
+            {testEventStatus === 'timeout' && (
+              <>Aucune confirmation de la balise Google après 8 secondes. L’événement n’a pas pu être confirmé ; vérifiez le réseau, les bloqueurs et la configuration de la balise.</>
+            )}
+            {testEventStatus === 'unavailable' && (
+              <>La balise Google Analytics n’est pas disponible sur cette page ; l’événement n’a pas été envoyé.</>
+            )}
+            {testEventStatus === 'error' && (
+              <>La tentative d’envoi a échoué : {testEventError || 'erreur inconnue'}.</>
+            )}
           </div>
         )}
       </div>
